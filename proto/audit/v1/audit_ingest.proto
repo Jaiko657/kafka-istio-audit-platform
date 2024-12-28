@@ -1,0 +1,89 @@
+syntax = "proto3";
+
+package audit.v1;
+
+option go_package = "github.com/auditlogvisibility/platform/proto/audit/v1;auditv1";
+
+service AuditIngestor {
+  rpc IngestEvent (EventEnvelope) returns (IngestResponse);
+  rpc IngestBatch (BatchRequest) returns (BatchResponse);
+}
+
+message EventEnvelope {
+  Meta meta = 1;
+  Actor actor = 2;
+  Action action = 3;
+  Resource resource = 4;
+  Context context = 5;
+  Data data = 6;
+}
+
+message Meta {
+  string event_id = 1;
+  string tenant_id = 2;
+  string service = 3;
+  string env = 4;
+  string schema = 5;
+  int32 version = 6;
+  string occurred_at = 7;
+  string published_at = 8;
+  string trace_id = 9;
+  string span_id = 10;
+  string correlation_id = 11;
+}
+
+message Actor {
+  string type = 1;
+  string id = 2;
+  string ip = 3;
+  string user_agent = 4;
+}
+
+message Action {
+  string type = 1;
+  string name = 2;
+  string result = 3;
+  string reason = 4;
+}
+
+message Resource {
+  string type = 1;
+  string id = 2;
+  string parent_type = 3;
+  string parent_id = 4;
+}
+
+message Context {
+  string region = 1;
+  repeated string tags = 2;
+  map<string,string> attributes = 3;
+}
+
+message Data {
+  string before_json = 1;
+  string after_json = 2;
+}
+
+message IngestResponse {
+  string event_id = 1;
+  IngestStatus status = 2;
+  string message = 3;
+}
+
+enum IngestStatus {
+  INGEST_STATUS_UNSPECIFIED = 0;
+  INSERTED = 1;
+  DUPLICATE = 2;
+  REJECTED = 3;
+  ERROR = 4;
+}
+
+message BatchRequest {
+  repeated EventEnvelope events = 1;
+}
+
+message BatchResponse {
+  int32 inserted = 1;
+  int32 duplicates = 2;
+  int32 rejected = 3;
+}
