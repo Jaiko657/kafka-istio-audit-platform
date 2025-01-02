@@ -21,15 +21,19 @@ if ($generated) {
     exit 1
 }
 
-Write-Host "Step 4: go mod tidy..."
+Write-Host "Step 4: go get chi router..."
+go get github.com/go-chi/chi/v5
+Write-Host "  OK"
+
+Write-Host "Step 5: go mod tidy..."
 go mod tidy
 Write-Host "  OK"
 
-Write-Host "Step 5: go build ./..."
+Write-Host "Step 6: go build ./..."
 go build ./...
 Write-Host "  OK"
 
-Write-Host "Step 6: go test ./internal/model/... (no DB needed)"
+Write-Host "Step 7: go test ./internal/model/... (no DB needed)"
 go test ./internal/model/...
 Write-Host "  OK"
 

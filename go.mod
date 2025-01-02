@@ -3,6 +3,7 @@ module github.com/auditlogvisibility/platform
 go 1.22.7
 
 require (
+	github.com/go-chi/chi/v5 v5.2.5
 	github.com/jackc/pgx/v5 v5.7.1
 	google.golang.org/grpc v1.68.0
 	google.golang.org/protobuf v1.35.2
