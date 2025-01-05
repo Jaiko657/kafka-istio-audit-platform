@@ -13,8 +13,8 @@ Tracks implementation progress against [commit_plan.md](commit_plan.md).
 | 7 | chore(db): add pgx connection helpers | done | internal/db |
 | 8 | feat(ingestor): add core ProcessEvent with idempotent inserts | done | INSERTED/DUPLICATE verified live |
 | 9 | feat(ingestor): expose ProcessEvent via gRPC | done | E2E: INSERTED + DUPLICATE confirmed |
-| 10 | feat(query-api): add chi server skeleton and Swagger scaffolding | pending | |
-| 11 | feat(query-api): implement audit query endpoints with pagination and auth | pending | |
+| 10 | feat(query-api): add chi server skeleton and Swagger scaffolding | done | chi router, auth middleware, /swagger/ + openapi.yaml, stub handlers |
+| 11 | feat(query-api): implement audit query endpoints with pagination and auth | done | real SQL, keyset pagination, tenant scoping — verified live against Postgres |
 | 12 | feat(producer): add gRPC event producer | pending | |
 | 13 | chore(e2e): add local end-to-end script for gRPC ingestion | pending | |
 | 14 | feat(ingestor): add confluent-kafka consumer ingestion with DLQ | pending | |

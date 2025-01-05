@@ -5,8 +5,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"net/http"
-
-	"github.com/go-chi/chi/v5"
 )
 
 type contextKey string
@@ -37,20 +35,6 @@ func handleOpenAPISpec(w http.ResponseWriter, _ *http.Request) {
 func handleSwaggerUI(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Write([]byte(swaggerHTML))
-}
-
-func handleListEvents(w http.ResponseWriter, r *http.Request) {
-	_ = tenantIDFromCtx(r.Context())
-	writeJSON(w, http.StatusOK, map[string]any{
-		"items":       []any{},
-		"next_cursor": nil,
-	})
-}
-
-func handleGetEvent(w http.ResponseWriter, r *http.Request) {
-	_ = tenantIDFromCtx(r.Context())
-	_ = chi.URLParam(r, "event_id")
-	writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "not implemented"})
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

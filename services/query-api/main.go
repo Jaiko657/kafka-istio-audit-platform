@@ -9,12 +9,21 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/auditlogvisibility/platform/internal/db"
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 )
 
 func main() {
+	ctx := context.Background()
+	pool, err := db.NewPoolFromEnv(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer pool.Close()
+
 	keyMap := parseKeyMap(getEnv("API_KEY_MAP", "devkey=tnt_dev"))
+	srv := &server{pool: pool}
 
 	r := chi.NewRouter()
 	r.Use(chimiddleware.RealIP)
@@ -27,16 +36,16 @@ func main() {
 
 	r.Group(func(r chi.Router) {
 		r.Use(authMiddleware(keyMap))
-		r.Get("/v1/audit/events", handleListEvents)
-		r.Get("/v1/audit/events/{event_id}", handleGetEvent)
+		r.Get("/v1/audit/events", srv.listEvents)
+		r.Get("/v1/audit/events/{event_id}", srv.getEvent)
 	})
 
 	addr := getEnv("HTTP_ADDR", ":8080")
-	srv := &http.Server{Addr: addr, Handler: r}
+	httpSrv := &http.Server{Addr: addr, Handler: r}
 
 	go func() {
 		log.Printf("query-api listening on %s", addr)
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatal(err)
 		}
 	}()
@@ -44,7 +53,7 @@ func main() {
 	ch := make(chan os.Signal, 1)
 	signal.Notify(ch, syscall.SIGINT, syscall.SIGTERM)
 	<-ch
-	srv.Shutdown(context.Background())
+	httpSrv.Shutdown(context.Background())
 }
 
 func parseKeyMap(s string) map[string]string {
