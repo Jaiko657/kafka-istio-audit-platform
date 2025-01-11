@@ -44,13 +44,38 @@ make test
 make build
 ```
 
-## Run (placeholder)
+## Local End-to-End (gRPC path)
 
-After setup, services can be started with:
+Runs the full pipeline in one command — boots Postgres, applies migration, starts ingestor + query-api, fires 5 events via the producer, then prints the query results.
 
-- `make run-ingestor` — Audit Ingestor (gRPC + Kafka consumer)
-- `make run-query` — Query API (HTTP + Swagger)
-- `make run-producer` — Producer service (gRPC/Kafka)
+Windows:
+
+```powershell
+.\scripts\e2e_local_grpc.ps1
+```
+
+Linux / macOS:
+
+```bash
+bash scripts/e2e_local_grpc.sh
+```
+
+## Run Services Individually
+
+```powershell
+go run ./services/ingestor/...
+go run ./services/query-api/...
+$env:RATE_PER_SEC = "5"; go run ./services/producer/...
+```
+
+Key env vars:
+
+| Service | Var | Default |
+|---|---|---|
+| all | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | localhost / 5432 / audit / postgres / postgres |
+| ingestor | `INGESTOR_GRPC_ADDR` | `:9090` |
+| query-api | `HTTP_ADDR`, `API_KEY_MAP` | `:8080`, `devkey=tnt_dev` |
+| producer | `INGESTOR_GRPC_ADDR`, `TENANT_ID`, `SERVICE_NAME`, `RATE_PER_SEC` | localhost:9090 / tnt_dev / producer / 0 (single-shot) |
 
 ## Local Infrastructure
 
