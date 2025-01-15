@@ -7,6 +7,8 @@ venv/
 *.egg-info/
 dist/
 build/
+bin/
+*.exe
 
 # Environment / secrets
 .env

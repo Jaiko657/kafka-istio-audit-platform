@@ -1,8 +1,9 @@
 module github.com/auditlogvisibility/platform
 
-go 1.22.7
+go 1.24.3
 
 require (
+	github.com/confluentinc/confluent-kafka-go/v2 v2.13.0
 	github.com/go-chi/chi/v5 v5.2.5
 	github.com/jackc/pgx/v5 v5.7.1
 	google.golang.org/grpc v1.68.0
