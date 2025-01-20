@@ -6,6 +6,7 @@ import (
 	mathrand "math/rand"
 	"time"
 
+	"github.com/auditlogvisibility/platform/internal/model"
 	auditv1 "github.com/auditlogvisibility/platform/proto/audit/v1"
 )
 
@@ -51,6 +52,37 @@ func generateEvent(tenantID, serviceName, env string) *auditv1.EventEnvelope {
 			Result: "SUCCESS",
 		},
 		Resource: &auditv1.Resource{
+			Type: resource,
+			Id:   newUUID(),
+		},
+	}
+}
+
+func generateModelEvent(tenantID, serviceName, envName string) *model.EventEnvelope {
+	actionType := actionTypes[mathrand.Intn(len(actionTypes))]
+	resource := resourceTypes[mathrand.Intn(len(resourceTypes))]
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	return &model.EventEnvelope{
+		Meta: model.Meta{
+			EventId:     newUUID(),
+			TenantId:    tenantID,
+			Service:     serviceName,
+			Env:         envName,
+			Schema:      "audit.v1",
+			Version:     1,
+			OccurredAt:  now,
+			PublishedAt: now,
+		},
+		Actor: model.Actor{
+			Type: "service",
+			Id:   serviceName,
+		},
+		Action: model.Action{
+			Type:   actionType,
+			Name:   fmt.Sprintf("%s.%s", resource, actionSuffix[actionType]),
+			Result: "SUCCESS",
+		},
+		Resource: model.Resource{
 			Type: resource,
 			Id:   newUUID(),
 		},
