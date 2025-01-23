@@ -77,6 +77,41 @@ Key env vars:
 | query-api | `HTTP_ADDR`, `API_KEY_MAP` | `:8080`, `devkey=tnt_dev` |
 | producer | `INGESTOR_GRPC_ADDR`, `TENANT_ID`, `SERVICE_NAME`, `RATE_PER_SEC` | localhost:9090 / tnt_dev / producer / 0 (single-shot) |
 
+## Dedupe Demo
+
+Proves idempotency by sending the same event via both gRPC and Kafka, then confirming exactly one row exists in Postgres.
+
+Requires ingestor running with `KAFKA_BROKERS` set (so the Kafka consumer is active):
+
+```powershell
+$env:CGO_LDFLAGS   = "-lssp"
+$env:KAFKA_BROKERS = "localhost:9092"
+$env:DB_HOST       = "localhost"
+$env:DB_PASSWORD   = "postgres"
+go run ./services/ingestor/...
+```
+
+Then in a second terminal:
+
+```powershell
+$env:CGO_LDFLAGS   = "-lssp"
+$env:KAFKA_BROKERS = "localhost:9092"
+$env:DB_HOST       = "localhost"
+$env:DB_PASSWORD   = "postgres"
+go run ./scripts/dedupe_demo.go
+```
+
+Expected output:
+
+```
+[1] Sending via gRPC (expect INSERTED)...   → status=INSERTED
+[2] Sending same event via gRPC again ...   → status=DUPLICATE
+[3] Publishing same event via Kafka ...     → published
+[4] Waiting 5s for Kafka consumer ...
+[5] Querying Postgres ...                   → row count = 1
+✓ PASS: exactly 1 row — idempotency confirmed across gRPC and Kafka
+```
+
 ## Local Infrastructure
 
 ```bash

@@ -20,7 +20,7 @@ Tracks implementation progress against [commit_plan.md](commit_plan.md).
 | 13  | chore(e2e): add local end-to-end script for gRPC ingestion                | done    | e2e_local_grpc.ps1 + .sh                                                     |
 | 14  | feat(ingestor): add confluent-kafka consumer ingestion with DLQ           | done    | consumer, DLQ, manual offset commit — verified INSERTED via Kafka            |
 | 15  | feat(producer): add kafka publish mode using confluent client             | done    | MODE=grpc/kafka/both; kafka.go publisher; generateModelEvent added           |
-| 16  | test: demonstrate dedupe across grpc and kafka ingestion                  | pending |                                                                              |
+| 16  | test: demonstrate dedupe across grpc and kafka ingestion                  | done    | scripts/dedupe_demo.go — gRPC×2 + Kafka, asserts COUNT=1 in Postgres        |
 | 17  | feat(obs): add prometheus metrics to ingestor and query-api               | pending |                                                                              |
 | 18  | chore(k8s): add base manifests for services                               | pending |                                                                              |
 | 19  | feat(istio): expose query-api via gateway and enable strict mTLS          | pending |                                                                              |
