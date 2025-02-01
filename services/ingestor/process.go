@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/auditlogvisibility/platform/internal/model"
 	"github.com/jackc/pgx/v5"
@@ -17,15 +18,22 @@ const (
 	StatusRejected
 )
 
-func ProcessEvent(ctx context.Context, pool *pgxpool.Pool, e *model.EventEnvelope) (IngestStatus, error) {
+func ProcessEvent(ctx context.Context, pool *pgxpool.Pool, e *model.EventEnvelope, source string) (IngestStatus, error) {
+	eventsReceivedTotal.WithLabelValues(source).Inc()
+
 	if err := model.Validate(e); err != nil {
+		eventsRejectedTotal.WithLabelValues(source).Inc()
 		return StatusRejected, err
 	}
 	model.Normalize(e)
+
 	payload, err := json.Marshal(e)
 	if err != nil {
+		eventsRejectedTotal.WithLabelValues(source).Inc()
 		return StatusRejected, err
 	}
+
+	start := time.Now()
 	var ok int
 	err = pool.QueryRow(ctx, `
 		INSERT INTO audit_events (
@@ -45,12 +53,19 @@ func ProcessEvent(ctx context.Context, pool *pgxpool.Pool, e *model.EventEnvelop
 		e.Resource.Type, e.Resource.Id, e.Resource.ParentType, e.Resource.ParentId,
 		e.Meta.TraceId, e.Meta.CorrelationId, payload,
 	).Scan(&ok)
+
+	dbWriteDuration.WithLabelValues(source).Observe(time.Since(start).Seconds())
+
 	if err == pgx.ErrNoRows {
+		eventsDuplicateTotal.WithLabelValues(source).Inc()
 		return StatusDuplicate, nil
 	}
 	if err != nil {
+		eventsFailedTotal.WithLabelValues(source).Inc()
 		return StatusRejected, err
 	}
+
+	eventsInsertedTotal.WithLabelValues(source).Inc()
 	return StatusInserted, nil
 }
 

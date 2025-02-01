@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"log"
+	"log/slog"
 	"time"
 
 	"github.com/auditlogvisibility/platform/internal/model"
@@ -77,7 +77,7 @@ func (kc *kafkaConsumer) run(ctx context.Context) {
 			case *kafka.Message:
 				kc.handle(ctx, e)
 			case kafka.Error:
-				log.Printf("kafka poll error: %v", e)
+				slog.Error("kafka poll error", "err", e)
 			}
 		}
 	}
@@ -91,9 +91,9 @@ func (kc *kafkaConsumer) handle(ctx context.Context, msg *kafka.Message) {
 		return
 	}
 
-	st, err := ProcessEvent(ctx, kc.pool, &env)
+	st, err := ProcessEvent(ctx, kc.pool, &env, "kafka")
 	if err != nil {
-		log.Printf("kafka ProcessEvent error (offset not committed): %v", err)
+		slog.Error("kafka ProcessEvent failed, offset not committed", "err", err, "event_id", env.Meta.EventId)
 		return
 	}
 
@@ -101,7 +101,7 @@ func (kc *kafkaConsumer) handle(ctx context.Context, msg *kafka.Message) {
 		kc.sendDLQ(msg, "validation rejected for event_id="+env.Meta.EventId)
 	}
 
-	log.Printf("kafka status=%-10s event_id=%s", ingestStatusString(st), env.Meta.EventId)
+	slog.Info("kafka ingest", "status", ingestStatusString(st), "event_id", env.Meta.EventId)
 	kc.consumer.CommitMessage(msg)
 }
 
@@ -120,18 +120,18 @@ func (kc *kafkaConsumer) sendDLQ(msg *kafka.Message, reason string) {
 		Value:          payload,
 	}, nil)
 	kc.dlqProd.Flush(1000)
-	log.Printf("kafka DLQ: %s", reason)
+	slog.Warn("event sent to DLQ", "reason", reason)
 }
 
 func ingestStatusString(st IngestStatus) string {
 	switch st {
 	case StatusInserted:
-		return "INSERTED"
+		return "inserted"
 	case StatusDuplicate:
-		return "DUPLICATE"
+		return "duplicate"
 	case StatusRejected:
-		return "REJECTED"
+		return "rejected"
 	default:
-		return "UNKNOWN"
+		return "unknown"
 	}
 }

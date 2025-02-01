@@ -31,14 +31,14 @@ func TestProcessEvent_Integration(t *testing.T) {
 		},
 		Action: model.Action{Type: "CREATE", Name: "test.created"},
 	}
-	st, err := ProcessEvent(ctx, pool, e)
+	st, err := ProcessEvent(ctx, pool, e, "test")
 	if err != nil {
 		t.Fatalf("ProcessEvent: %v", err)
 	}
 	if st != StatusInserted {
 		t.Fatalf("expected inserted, got %v", st)
 	}
-	st2, err := ProcessEvent(ctx, pool, e)
+	st2, err := ProcessEvent(ctx, pool, e, "test")
 	if err != nil {
 		t.Fatalf("ProcessEvent duplicate: %v", err)
 	}

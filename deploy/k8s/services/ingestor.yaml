@@ -1,0 +1,120 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ingestor
+  namespace: audit
+  labels:
+    app: ingestor
+    version: v1
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: ingestor
+      version: v1
+  template:
+    metadata:
+      labels:
+        app: ingestor
+        version: v1
+    spec:
+      containers:
+        - name: ingestor
+          image: auditlogvisibility/ingestor:local
+          imagePullPolicy: Never
+          ports:
+            - name: grpc
+              containerPort: 9090
+            - name: http
+              containerPort: 9091
+          env:
+            - name: INGESTOR_GRPC_ADDR
+              value: ":9090"
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: DB_PORT
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: DB_NAME
+            - name: DB_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: audit-secrets
+                  key: DB_PASSWORD
+            - name: KAFKA_BROKERS
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: KAFKA_BROKERS
+            - name: KAFKA_TOPIC_AUDIT
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: KAFKA_TOPIC_AUDIT
+            - name: KAFKA_TOPIC_DLQ
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: KAFKA_TOPIC_DLQ
+            - name: KAFKA_CONSUMER_GROUP
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: KAFKA_CONSUMER_GROUP
+            - name: HEALTHZ_ADDR
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: HEALTHZ_ADDR
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 9091
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 9091
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ingestor
+  namespace: audit
+  labels:
+    app: ingestor
+spec:
+  selector:
+    app: ingestor
+  ports:
+    - name: grpc
+      port: 9090
+      targetPort: 9090
+    - name: http
+      port: 9091
+      targetPort: 9091
+  type: ClusterIP

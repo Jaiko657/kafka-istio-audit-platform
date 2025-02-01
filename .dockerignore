@@ -1,0 +1,9 @@
+.git
+bin/
+debug-*.log
+**/.terraform/
+**/*.tfstate
+**/*.tfstate.backup
+**/*.tfvars
+docs/
+scripts/

@@ -1,0 +1,26 @@
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: query-api
+  namespace: audit
+spec:
+  host: query-api
+  subsets:
+    - name: v1
+      labels:
+        version: v1
+    - name: v2
+      labels:
+        version: v2
+---
+apiVersion: networking.istio.io/v1beta1
+kind: DestinationRule
+metadata:
+  name: ingestor
+  namespace: audit
+spec:
+  host: ingestor
+  subsets:
+    - name: v1
+      labels:
+        version: v1

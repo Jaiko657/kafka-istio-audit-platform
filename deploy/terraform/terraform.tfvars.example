@@ -1,0 +1,32 @@
+# Copy to terraform.tfvars and fill in values before running `terraform apply`.
+# Never commit terraform.tfvars to source control (it is git-ignored).
+
+aws_region  = "eu-west-2"
+project     = "auditlog"
+environment = "dev"
+
+# EKS
+eks_cluster_version     = "1.31"
+eks_node_instance_types = ["t3.medium"]
+eks_node_desired_size   = 2
+eks_node_min_size       = 1
+eks_node_max_size       = 4
+
+# RDS
+db_instance_class = "db.t3.micro"
+db_name           = "audit"
+db_username       = "auditadmin"
+db_password       = "CHANGEME_use_secrets_manager_in_prod"
+db_multi_az       = false
+
+# MSK
+enable_msk               = true
+msk_kafka_version        = "3.6.0"
+msk_broker_instance_type = "kafka.t3.small"
+msk_broker_count         = 3
+msk_volume_size          = 20
+
+# Apps
+ecr_registry      = "123456789012.dkr.ecr.eu-west-2.amazonaws.com"
+app_image_tag     = "latest"
+query_api_key_map = "prodkey=tnt_prod,devkey=tnt_dev"

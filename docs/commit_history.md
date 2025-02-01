@@ -21,12 +21,12 @@ Tracks implementation progress against [commit_plan.md](commit_plan.md).
 | 14  | feat(ingestor): add confluent-kafka consumer ingestion with DLQ           | done    | consumer, DLQ, manual offset commit — verified INSERTED via Kafka            |
 | 15  | feat(producer): add kafka publish mode using confluent client             | done    | MODE=grpc/kafka/both; kafka.go publisher; generateModelEvent added           |
 | 16  | test: demonstrate dedupe across grpc and kafka ingestion                  | done    | scripts/dedupe_demo.go — gRPC×2 + Kafka, asserts COUNT=1 in Postgres        |
-| 17  | feat(obs): add prometheus metrics to ingestor and query-api               | pending |                                                                              |
-| 18  | chore(k8s): add base manifests for services                               | pending |                                                                              |
-| 19  | feat(istio): expose query-api via gateway and enable strict mTLS          | pending |                                                                              |
-| 20  | feat(istio): add canary traffic splitting for query-api                   | pending |                                                                              |
-| 21  | feat(terraform): provision VPC and EKS cluster                            | pending |                                                                              |
-| 22  | feat(terraform): add RDS Postgres                                         | pending |                                                                              |
-| 23  | feat(terraform): add optional MSK Kafka cluster                           | pending |                                                                              |
-| 24  | feat(terraform): deploy istio and services via helm                       | pending |                                                                              |
-| 25  | docs: add runbook for local and aws deployments                           | pending |                                                                              |
+| 17  | feat(obs): add prometheus metrics to ingestor and query-api               | done    | /metrics on :9091 (ingestor) and :8080 (query-api); counters + histogram     |
+| 18  | chore(k8s): add base manifests for services                               | done    | namespace, configmap, secret, ingestor/query-api/producer Deployments+Svcs  |
+| 19  | feat(istio): expose query-api via gateway and enable strict mTLS          | done    | Gateway, VirtualService, PeerAuthentication STRICT, DestinationRule subsets  |
+| 20  | feat(istio): add canary traffic splitting for query-api                   | done    | query-api-v2 Deployment; 90/10 weight split; x-canary:true header routing   |
+| 21  | feat(terraform): provision VPC and EKS cluster                            | done    | versions, providers, locals, variables, vpc, eks (managed NG + IRSA), outputs |
+| 22  | feat(terraform): add RDS Postgres                                         | done    | rds.tf — subnet group, param group, security group, deletion protection      |
+| 23  | feat(terraform): add optional MSK Kafka cluster                           | done    | msk.tf — enable_msk flag, broker config, SG, JMX/node exporter metrics      |
+| 24  | feat(terraform): deploy istio and services via helm                       | done    | helm.tf + deploy/helm/ charts for ingestor/query-api/producer; PDB, VS      |
+| 25  | docs: add runbook for local and aws deployments                           | done    | docs/runbook.md — local quick-start, step-by-step, AWS, canary, dedupe      |

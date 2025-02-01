@@ -1,0 +1,31 @@
+replicaCount: 2
+
+image:
+  registry: ""
+  repository: ingestor
+  tag: latest
+  pullPolicy: IfNotPresent
+
+service:
+  grpcPort: 9090
+  healthzPort: 9091
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+
+# Environment variables injected into the container.
+# Override in terraform via yamlencode({env: {...}}).
+env: {}
+
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/port: "9091"
+  prometheus.io/path: "/metrics"
+
+podDisruptionBudget:
+  minAvailable: 1

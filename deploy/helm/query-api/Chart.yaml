@@ -1,0 +1,6 @@
+apiVersion: v2
+name: query-api
+description: Audit log query API — HTTP REST with Swagger UI.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

@@ -2,71 +2,73 @@ package main
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"os"
-	"strconv"
 	"time"
 
+	"github.com/auditlogvisibility/platform/internal/config"
+	"github.com/auditlogvisibility/platform/internal/logger"
 	auditv1 "github.com/auditlogvisibility/platform/proto/audit/v1"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
 
 func main() {
-	tenantID := getEnv("TENANT_ID", "tnt_dev")
-	serviceName := getEnv("SERVICE_NAME", "producer")
-	env := getEnv("ENV", "dev")
-	rate, _ := strconv.Atoi(getEnv("RATE_PER_SEC", "0"))
-	mode := getEnv("MODE", "grpc")
+	cfg := config.Load()
+	slog.SetDefault(logger.New(cfg.LogLevel))
 
 	var grpcClient auditv1.AuditIngestorClient
 	var kp *kafkaPublisher
 
-	if mode == "grpc" || mode == "both" {
-		conn, err := grpc.Dial(getEnv("INGESTOR_GRPC_ADDR", "localhost:9090"),
-			grpc.WithTransportCredentials(insecure.NewCredentials()))
+	switch cfg.Mode {
+	case "grpc", "both":
+		conn, err := grpc.NewClient(
+			cfg.IngestorGRPCAddr,
+			grpc.WithTransportCredentials(insecure.NewCredentials()),
+		)
 		if err != nil {
-			log.Fatal(err)
+			slog.Error("grpc connect failed", "err", err)
+			os.Exit(1)
 		}
 		defer conn.Close()
 		grpcClient = auditv1.NewAuditIngestorClient(conn)
 	}
 
-	if mode == "kafka" || mode == "both" {
+	switch cfg.Mode {
+	case "kafka", "both":
 		var err error
-		kp, err = newKafkaPublisher(
-			getEnv("KAFKA_BROKERS", "localhost:9092"),
-			getEnv("KAFKA_TOPIC_AUDIT", "audit.events.v1"),
-		)
+		kp, err = newKafkaPublisher(cfg.KafkaBrokers, cfg.KafkaTopicAudit)
 		if err != nil {
-			log.Fatal(err)
+			slog.Error("kafka publisher init failed", "err", err)
+			os.Exit(1)
 		}
 		defer kp.close()
 	}
 
-	if mode != "grpc" && mode != "kafka" && mode != "both" {
-		log.Fatalf("unknown MODE %q: use grpc, kafka, or both", mode)
+	if cfg.Mode != "grpc" && cfg.Mode != "kafka" && cfg.Mode != "both" {
+		slog.Error("unknown MODE, use grpc, kafka, or both", "mode", cfg.Mode)
+		os.Exit(1)
 	}
 
 	sendFn := func() {
 		if grpcClient != nil {
-			sendOneGRPC(grpcClient, tenantID, serviceName, env)
+			sendOneGRPC(grpcClient, cfg.TenantID, cfg.ServiceName, cfg.Env)
 		}
 		if kp != nil {
-			sendOneKafka(kp, tenantID, serviceName, env)
+			sendOneKafka(kp, cfg.TenantID, cfg.ServiceName, cfg.Env)
 		}
 	}
 
-	if rate <= 0 {
+	if cfg.RatePerSec <= 0 {
 		sendFn()
 		return
 	}
 
-	interval := time.Second / time.Duration(rate)
+	interval := time.Second / time.Duration(cfg.RatePerSec)
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
-	log.Printf("producer mode=%s rate=%d/sec tenant=%s", mode, rate, tenantID)
+	slog.Info("producer started", "mode", cfg.Mode, "rate", cfg.RatePerSec, "tenant", cfg.TenantID)
 	for range ticker.C {
 		sendFn()
 	}
@@ -76,24 +78,17 @@ func sendOneGRPC(client auditv1.AuditIngestorClient, tenantID, serviceName, env 
 	evt := generateEvent(tenantID, serviceName, env)
 	resp, err := client.IngestEvent(context.Background(), evt)
 	if err != nil {
-		log.Printf("grpc error: %v", err)
+		slog.Error("grpc ingest failed", "err", err)
 		return
 	}
-	log.Printf("grpc  status=%-10s event_id=%s action=%s", resp.Status, resp.EventId, evt.Action.Name)
+	slog.Info("grpc ingest", "status", resp.Status.String(), "event_id", resp.EventId, "action", evt.Action.Name)
 }
 
 func sendOneKafka(kp *kafkaPublisher, tenantID, serviceName, env string) {
 	evt := generateModelEvent(tenantID, serviceName, env)
 	if err := kp.publishOne(evt); err != nil {
-		log.Printf("kafka error: %v", err)
+		slog.Error("kafka publish failed", "err", err)
 		return
 	}
-	log.Printf("kafka published  event_id=%s action=%s", evt.Meta.EventId, evt.Action.Name)
-}
-
-func getEnv(k, d string) string {
-	if v := os.Getenv(k); v != "" {
-		return v
-	}
-	return d
+	slog.Info("kafka published", "event_id", evt.Meta.EventId, "action", evt.Action.Name)
 }

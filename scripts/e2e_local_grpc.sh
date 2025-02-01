@@ -1,54 +1,66 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(dirname "$SCRIPT_DIR")"
 cd "$ROOT"
-mkdir -p bin
 
-echo "[1/7] Starting Postgres via docker compose..."
-docker compose -f deploy/docker-compose.yml up -d postgres
-echo "      Waiting for Postgres to be ready..."
-sleep 6
+COMPOSE="docker compose -f deploy/docker-compose.yml"
 
-echo "[2/7] Applying migration..."
+wait_http() {
+    local url="$1" label="$2" timeout="${3:-90}"
+    echo "      Waiting for $label..."
+    local deadline=$(( $(date +%s) + timeout ))
+    until curl -sf --max-time 2 "$url" > /dev/null 2>&1; do
+        [[ $(date +%s) -lt $deadline ]] || { echo "ERROR: $label did not become healthy within ${timeout}s"; exit 1; }
+        sleep 2
+    done
+    echo "      $label ready"
+}
+
+echo "[0/6] Tearing down any previous run..."
+$COMPOSE down --remove-orphans --volumes 2>/dev/null || true
+
+echo "[1/6] Building images (Go compiles on Linux — no host toolchain needed)..."
+$COMPOSE build ingestor query-api producer
+
+echo "[2/6] Starting Postgres..."
+$COMPOSE up -d postgres
+echo "      Waiting for Postgres to be healthy..."
+until docker inspect deploy-postgres-1 --format '{{.State.Health.Status}}' 2>/dev/null | grep -q "healthy"; do
+    sleep 2
+done
+echo "      OK"
+
+echo "[3/6] Applying schema migration..."
 docker exec -i deploy-postgres-1 psql -U postgres -d audit < deploy/migrations/001_init.sql 2>/dev/null || true
 echo "      OK"
 
-echo "[3/7] Building binaries..."
-go build -o bin/ingestor  ./services/ingestor/...
-go build -o bin/query-api ./services/query-api/...
-go build -o bin/producer  ./services/producer/...
-echo "      OK"
+echo "[4/6] Starting ingestor and query-api..."
+$COMPOSE up -d ingestor query-api
+wait_http "http://localhost:9091/healthz" "ingestor"
+wait_http "http://localhost:8080/healthz"  "query-api"
 
-echo "[4/7] Starting ingestor on :9090..."
-DB_HOST=localhost DB_PORT=5432 DB_NAME=audit DB_USER=postgres DB_PASSWORD=postgres DB_SSLMODE=disable \
-    ./bin/ingestor &
-INGESTOR_PID=$!
-sleep 2
-echo "      PID $INGESTOR_PID"
-
-echo "[5/7] Starting query-api on :8080..."
-API_KEY_MAP="e2ekey=tnt_e2e" ./bin/query-api &
-QUERYAPI_PID=$!
-sleep 2
-echo "      PID $QUERYAPI_PID"
-
-echo "[6/7] Sending 5 events via producer (tenant=tnt_e2e)..."
-for i in 1 2 3 4 5; do
-    TENANT_ID=tnt_e2e SERVICE_NAME=e2e-test RATE_PER_SEC=0 ./bin/producer
+echo "[5/6] Sending 5 events via producer (tenant=tnt_e2e)..."
+for i in $(seq 1 5); do
+    $COMPOSE run --rm --no-deps producer
 done
 
-echo "[7/7] Querying results from query-api..."
-START="2026-01-01T00:00:00Z"
-END="2030-12-31T00:00:00Z"
+echo "[6/6] Querying results from query-api..."
+sleep 1
+start="2026-01-01T00:00:00Z"
+end="2030-12-31T00:00:00Z"
 echo ""
 echo "--- Response ---"
 curl -s -H "X-API-Key: e2ekey" \
-    "http://localhost:8080/v1/audit/events?start=$START&end=$END&limit=10" | jq .
+    "http://localhost:8080/v1/audit/events?start=${start}&end=${end}&limit=10" | python3 -m json.tool 2>/dev/null || \
+curl -s -H "X-API-Key: e2ekey" \
+    "http://localhost:8080/v1/audit/events?start=${start}&end=${end}&limit=10"
+echo ""
 echo "--- End ---"
 echo ""
 
-echo "Stopping services..."
-kill "$INGESTOR_PID" "$QUERYAPI_PID" 2>/dev/null || true
+echo "Tearing down..."
+$COMPOSE down --remove-orphans --volumes 2>/dev/null || true
 
 echo "E2E complete."

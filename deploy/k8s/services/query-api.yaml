@@ -1,0 +1,108 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: query-api
+  namespace: audit
+  labels:
+    app: query-api
+    version: v1
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: query-api
+      version: v1
+  template:
+    metadata:
+      labels:
+        app: query-api
+        version: v1
+    spec:
+      containers:
+        - name: query-api
+          image: auditlogvisibility/query-api:local
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: grpc
+              containerPort: 9092
+          env:
+            - name: HTTP_ADDR
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: HTTP_ADDR
+            - name: GRPC_ADDR
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: GRPC_ADDR
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: DB_PORT
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: DB_NAME
+            - name: DB_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: audit-secrets
+                  key: DB_PASSWORD
+            - name: API_KEY_MAP
+              valueFrom:
+                secretKeyRef:
+                  name: audit-secrets
+                  key: API_KEY_MAP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: query-api
+  namespace: audit
+  labels:
+    app: query-api
+spec:
+  selector:
+    app: query-api
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+    - name: grpc
+      port: 9092
+      targetPort: 9092
+  type: ClusterIP

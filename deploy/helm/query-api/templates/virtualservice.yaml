@@ -1,0 +1,26 @@
+{{- if .Values.istio.enabled }}
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: {{ include "query-api.fullname" . }}
+  labels:
+    {{- include "query-api.labels" . | nindent 4 }}
+spec:
+  hosts:
+    - {{ .Values.istio.host | quote }}
+  gateways:
+    - {{ .Values.istio.gateway }}
+  http:
+    - match:
+        - uri:
+            prefix: /v1/audit
+        - uri:
+            prefix: /swagger
+        - uri:
+            prefix: /openapi.yaml
+      route:
+        - destination:
+            host: {{ include "query-api.fullname" . }}
+            port:
+              number: {{ .Values.service.httpPort }}
+{{- end }}

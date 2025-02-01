@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 
 	"github.com/auditlogvisibility/platform/internal/model"
 	auditv1 "github.com/auditlogvisibility/platform/proto/audit/v1"
@@ -25,10 +26,14 @@ func (s *ingestServer) IngestEvent(ctx context.Context, req *auditv1.EventEnvelo
 			Message: err.Error(),
 		}, nil
 	}
-	st, err := ProcessEvent(ctx, s.pool, e)
+
+	st, err := ProcessEvent(ctx, s.pool, e, "grpc")
 	if err != nil {
 		return nil, status.Error(codes.Internal, err.Error())
 	}
+
+	slog.Info("grpc ingest", "status", ingestStatusString(st), "event_id", e.Meta.EventId)
+
 	resp := &auditv1.IngestResponse{EventId: e.Meta.EventId}
 	switch st {
 	case StatusInserted:
@@ -37,9 +42,6 @@ func (s *ingestServer) IngestEvent(ctx context.Context, req *auditv1.EventEnvelo
 		resp.Status = auditv1.IngestStatus_DUPLICATE
 	case StatusRejected:
 		resp.Status = auditv1.IngestStatus_REJECTED
-		if err != nil {
-			resp.Message = err.Error()
-		}
 	}
 	return resp, nil
 }
@@ -52,7 +54,7 @@ func (s *ingestServer) IngestBatch(ctx context.Context, req *auditv1.BatchReques
 			rejected++
 			continue
 		}
-		st, err := ProcessEvent(ctx, s.pool, e)
+		st, err := ProcessEvent(ctx, s.pool, e, "grpc")
 		if err != nil {
 			rejected++
 			continue
@@ -66,6 +68,7 @@ func (s *ingestServer) IngestBatch(ctx context.Context, req *auditv1.BatchReques
 			rejected++
 		}
 	}
+	slog.Info("grpc batch", "inserted", inserted, "duplicates", duplicates, "rejected", rejected)
 	return &auditv1.BatchResponse{
 		Inserted:   inserted,
 		Duplicates: duplicates,

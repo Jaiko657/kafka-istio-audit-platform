@@ -1,0 +1,18 @@
+replicaCount: 1
+
+image:
+  registry: ""
+  repository: producer
+  tag: latest
+  pullPolicy: IfNotPresent
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 128Mi
+
+# Environment variables injected into the container.
+env: {}

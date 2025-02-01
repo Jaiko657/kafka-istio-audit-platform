@@ -1,0 +1,103 @@
+# Archive (delete) old audit_events partitions to limit Postgres size.
+# Runs daily; keeps last RETENTION_MONTHS months (default 3). Partition names: audit_events_YYYY_MM.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: archive-audit-script
+  namespace: audit
+data:
+  archive_audit_partitions.sh: |
+    #!/bin/sh
+    set -e
+    RETENTION_MONTHS="${RETENTION_MONTHS:-3}"
+    year=$(date -u +%Y)
+    month=$(date -u +%m)
+    total_months=$((year * 12 + month))
+    cutoff_months=$((total_months - RETENTION_MONTHS))
+    cutoff_year=$((cutoff_months / 12))
+    cutoff_month=$((cutoff_months % 12))
+    if [ "$cutoff_month" -eq 0 ]; then
+      cutoff_month=12
+      cutoff_year=$((cutoff_year - 1))
+    fi
+    CUTOFF=$(printf "%d_%02d" "$cutoff_year" "$cutoff_month")
+    echo "Retention: $RETENTION_MONTHS months; dropping partitions with YYYY_MM < $CUTOFF"
+    psql -v ON_ERROR_STOP=1 -t -A -c "
+      SELECT c.relname
+      FROM pg_inherits i
+      JOIN pg_class c ON i.inhrelid = c.oid
+      JOIN pg_class p ON i.inhparent = p.oid
+      WHERE p.relname = 'audit_events'
+    " | while read -r part; do
+      [ -z "$part" ] && continue
+      suffix="${part#audit_events_}"
+      case "$suffix" in
+        [0-9][0-9][0-9][0-9]_[0-9][0-9])
+          if [ "$suffix" \< "$CUTOFF" ]; then
+            echo "Dropping partition: $part"
+            psql -v ON_ERROR_STOP=1 -c "DROP TABLE IF EXISTS \"$part\""
+          fi
+          ;;
+        *) echo "Skipping (unknown pattern): $part" ;;
+      esac
+    done
+    echo "Archive run done"
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: archive-audit-events
+  namespace: audit
+spec:
+  schedule: "0 2 * * *"   # 02:00 daily (UTC)
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      ttlSecondsAfterFinished: 300
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: archive
+              image: postgres:16-alpine
+              command: ["/bin/sh", "/scripts/archive_audit_partitions.sh"]
+              env:
+                - name: PGHOST
+                  valueFrom:
+                    configMapKeyRef:
+                      name: audit-config
+                      key: DB_HOST
+                - name: PGPORT
+                  valueFrom:
+                    configMapKeyRef:
+                      name: audit-config
+                      key: DB_PORT
+                - name: PGDATABASE
+                  valueFrom:
+                    configMapKeyRef:
+                      name: audit-config
+                      key: DB_NAME
+                - name: PGUSER
+                  valueFrom:
+                    configMapKeyRef:
+                      name: audit-config
+                      key: DB_USER
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: audit-secrets
+                      key: DB_PASSWORD
+                - name: RETENTION_MONTHS
+                  valueFrom:
+                    configMapKeyRef:
+                      name: audit-config
+                      key: RETENTION_MONTHS
+              volumeMounts:
+                - name: script
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: script
+              configMap:
+                name: archive-audit-script
+                defaultMode: 0755

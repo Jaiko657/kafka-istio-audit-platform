@@ -8,12 +8,19 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func NewPoolFromEnv(ctx context.Context) (*pgxpool.Pool, error) {
-	cfg, err := pgxpool.ParseConfig(connStringFromEnv())
+// NewPool creates a connection pool from an explicit DSN string.
+func NewPool(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
+	cfg, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
-		return nil, fmt.Errorf("parse config: %w", err)
+		return nil, fmt.Errorf("parse dsn: %w", err)
 	}
 	return pgxpool.NewWithConfig(ctx, cfg)
+}
+
+// NewPoolFromEnv creates a connection pool by reading DB_* env vars.
+// Prefer passing a config.Config.DSN() into NewPool instead.
+func NewPoolFromEnv(ctx context.Context) (*pgxpool.Pool, error) {
+	return NewPool(ctx, connStringFromEnv())
 }
 
 func connStringFromEnv() string {

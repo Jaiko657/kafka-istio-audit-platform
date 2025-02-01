@@ -1,0 +1,22 @@
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: audit-summary
+  namespace: audit
+spec:
+  hosts:
+    - "audit.example.com"
+    - "audit-summary"
+  gateways:
+    - audit-gateway
+    - mesh
+  http:
+    - match:
+        - uri:
+            prefix: /v1/summary
+      route:
+        - destination:
+            host: audit-summary
+            port:
+              number: 8082
+          weight: 100

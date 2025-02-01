@@ -1,0 +1,78 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: audit-summary
+  namespace: audit
+  labels:
+    app: audit-summary
+    version: v1
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: audit-summary
+      version: v1
+  template:
+    metadata:
+      labels:
+        app: audit-summary
+        version: v1
+    spec:
+      containers:
+        - name: audit-summary
+          image: auditlogvisibility/audit-summary:local
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 8082
+          env:
+            - name: HTTP_ADDR
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: SUMMARY_HTTP_ADDR
+            - name: QUERY_API_GRPC_ADDR
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: QUERY_API_GRPC_ADDR
+            - name: QUERY_API_TENANT_ID
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: QUERY_API_TENANT_ID
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8082
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8082
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: audit-summary
+  namespace: audit
+  labels:
+    app: audit-summary
+spec:
+  selector:
+    app: audit-summary
+  ports:
+    - name: http
+      port: 8082
+      targetPort: 8082
+  type: ClusterIP

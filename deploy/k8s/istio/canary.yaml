@@ -1,0 +1,156 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: query-api-v2
+  namespace: audit
+  labels:
+    app: query-api
+    version: v2
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: query-api
+      version: v2
+  template:
+    metadata:
+      labels:
+        app: query-api
+        version: v2
+    spec:
+      containers:
+        - name: query-api
+          image: auditlogvisibility/query-api:local
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: grpc
+              containerPort: 9092
+          env:
+            - name: HTTP_ADDR
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: HTTP_ADDR
+            - name: GRPC_ADDR
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: GRPC_ADDR
+            - name: DB_HOST
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: DB_HOST
+            - name: DB_PORT
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: DB_PORT
+            - name: DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: DB_NAME
+            - name: DB_USER
+              valueFrom:
+                configMapKeyRef:
+                  name: audit-config
+                  key: DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: audit-secrets
+                  key: DB_PASSWORD
+            - name: API_KEY_MAP
+              valueFrom:
+                secretKeyRef:
+                  name: audit-secrets
+                  key: API_KEY_MAP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+---
+apiVersion: networking.istio.io/v1beta1
+kind: VirtualService
+metadata:
+  name: query-api-canary
+  namespace: audit
+spec:
+  hosts:
+    - "audit.example.com"
+    - "query-api"
+  gateways:
+    - audit-gateway
+    - mesh
+  http:
+    # HTTP (ingress) — canary header to v2
+    - match:
+        - headers:
+            x-canary:
+              exact: "true"
+      route:
+        - destination:
+            host: query-api
+            subset: v2
+            port:
+              number: 8080
+    # HTTP (ingress) — 90/10 split
+    - route:
+        - destination:
+            host: query-api
+            subset: v1
+            port:
+              number: 8080
+          weight: 90
+        - destination:
+            host: query-api
+            subset: v2
+            port:
+              number: 8080
+          weight: 10
+    # gRPC (mesh) — canary header to v2
+    - match:
+        - port: 9092
+          headers:
+            x-canary:
+              exact: "true"
+      route:
+        - destination:
+            host: query-api
+            subset: v2
+            port:
+              number: 9092
+    # gRPC (mesh) — 90/10 split
+    - match:
+        - port: 9092
+      route:
+        - destination:
+            host: query-api
+            subset: v1
+            port:
+              number: 9092
+          weight: 90
+        - destination:
+            host: query-api
+            subset: v2
+            port:
+              number: 9092
+          weight: 10

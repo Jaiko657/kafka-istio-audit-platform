@@ -1,0 +1,70 @@
+syntax = "proto3";
+
+package audit.v1;
+
+option go_package = "github.com/auditlogvisibility/platform/proto/audit/v1;auditv1";
+
+// AuditQuery is the gRPC-native query API. External clients use HTTP which wraps these RPCs.
+service AuditQuery {
+  rpc ListEvents(ListEventsRequest) returns (ListEventsResponse);
+  rpc GetEvent(GetEventRequest) returns (GetEventResponse);
+  rpc GetSummary(GetSummaryRequest) returns (GetSummaryResponse);
+}
+
+message ListEventsRequest {
+  string tenant_id = 1;
+  string start = 2;   // RFC3339, required
+  string end = 3;     // RFC3339, required
+  int32 limit = 4;   // default 50, max 200
+  string cursor = 5; // opaque pagination token
+  // optional filters (empty = no filter)
+  string service = 6;
+  string action_name = 7;
+  string action_type = 8;
+  string result = 9;
+  string actor_id = 10;
+  string actor_type = 11;
+  string resource_type = 12;
+  string resource_id = 13;
+}
+
+message ListEventsResponse {
+  repeated EventItem items = 1;
+  string next_cursor = 2; // empty if no more
+}
+
+message GetEventRequest {
+  string tenant_id = 1;
+  string event_id = 2; // UUID
+}
+
+message GetEventResponse {
+  EventItem event = 1;
+}
+
+message EventItem {
+  string tenant_id = 1;
+  string event_id = 2;
+  string occurred_at = 3; // RFC3339
+  string service = 4;
+  string action_name = 5;
+  string action_type = 6;
+  string result = 7;
+  string actor_id = 8;
+  string resource_type = 9;
+  string resource_id = 10;
+  bytes payload = 11; // JSON
+}
+
+message GetSummaryRequest {
+  string tenant_id = 1;
+  string start = 2; // RFC3339
+  string end = 3;   // RFC3339
+}
+
+message GetSummaryResponse {
+  int32 total_events = 1;
+  map<string, int32> by_service = 2;
+  string start = 3;
+  string end = 4;
+}
