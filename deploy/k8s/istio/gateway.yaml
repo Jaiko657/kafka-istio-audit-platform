@@ -2,7 +2,7 @@ apiVersion: networking.istio.io/v1beta1
 kind: Gateway
 metadata:
   name: audit-gateway
-  namespace: audit
+  namespace: istio-system
 spec:
   selector:
     istio: ingressgateway
@@ -13,35 +13,3 @@ spec:
         protocol: HTTP
       hosts:
         - "audit.example.com"
----
-apiVersion: networking.istio.io/v1beta1
-kind: VirtualService
-metadata:
-  name: query-api
-  namespace: audit
-spec:
-  hosts:
-    - "audit.example.com"
-    - "query-api"
-  gateways:
-    - audit-gateway
-    - mesh
-  http:
-    - match:
-        - uri:
-            prefix: /v1/audit
-        - uri:
-            prefix: /healthz
-        - uri:
-            prefix: /metrics
-        - uri:
-            prefix: /swagger
-        - uri:
-            prefix: /openapi.yaml
-      route:
-        - destination:
-            host: query-api
-            subset: v1
-            port:
-              number: 8080
-          weight: 100

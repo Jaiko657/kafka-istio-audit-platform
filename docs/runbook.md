@@ -563,8 +563,9 @@ The service graph should show traffic flowing to both v1 and v2.
 ### Revert to 100% v1
 
 ```bash
-kubectl apply -f deploy/k8s/istio/gateway.yaml -n audit
+kubectl apply -f deploy/k8s/istio/gateway.yaml
 ```
+(Gateway is in `istio-system`; the file’s namespace is used. To revert routing to v1-only, re-apply the query-api VirtualService in canary.yaml with 100% v1 instead of 90/10.)
 
 ---
 

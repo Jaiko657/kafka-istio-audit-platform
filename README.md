@@ -35,10 +35,11 @@ flowchart TD
 
   users -->|"HTTP v1/audit"| gw
   users -->|"HTTP v1/summary"| gw
-  gw -->|mTLS| summary
-  gw -->|mTLS| qa_v1
-  gw -->|mTLS canary| qa_v2
-  summary -->|mTLS gRPC| qa_v1
+  gw -->|"mTLS, retries"| summary
+  gw -->|"mTLS, retries"| qa_v1
+  gw -->|"mTLS canary, retries"| qa_v2
+  summary -->|"mTLS gRPC, retries"| qa_v1
+  qa_v2 -.->|"outlier: fallback"| qa_v1
 
   prod -->|gRPC| ing
   prod -->|Kafka| kfk
@@ -215,10 +216,10 @@ kubectl apply -f deploy/k8s/local/secret.yaml
 kubectl apply -f deploy/k8s/local/migration-job.yaml
 kubectl wait --for=condition=complete job/db-migrate -n audit --timeout=180s
 
-# Istio resources
+# Istio resources (Gateway is in istio-system; istioctl install creates that namespace)
+kubectl apply -f deploy/k8s/istio/gateway.yaml
 kubectl apply -f deploy/k8s/istio/peer-auth.yaml
 kubectl apply -f deploy/k8s/istio/destination-rules.yaml
-kubectl apply -f deploy/k8s/istio/gateway.yaml
 
 # Services
 kubectl apply -f deploy/k8s/services/ingestor.yaml
@@ -226,9 +227,14 @@ kubectl apply -f deploy/k8s/services/query-api.yaml
 kubectl apply -f deploy/k8s/services/producer.yaml
 kubectl apply -f deploy/k8s/services/audit-summary.yaml
 
-# Canary + Summary routing
+# Query-api VirtualService (consolidated, incl. canary) + audit-summary VirtualService
 kubectl apply -f deploy/k8s/istio/canary.yaml
 kubectl apply -f deploy/k8s/istio/virtualservice-audit-summary.yaml
+
+# AuthorizationPolicies (allow-list: who can call query-api, audit-summary, ingestor)
+kubectl apply -f deploy/k8s/istio/authorization-policy-query-api.yaml
+kubectl apply -f deploy/k8s/istio/authorization-policy-audit-summary.yaml
+kubectl apply -f deploy/k8s/istio/authorization-policy-ingestor.yaml
 ```
 
 ### 2.5 Enable sidecar injection + STRICT mTLS
@@ -417,27 +423,17 @@ terraform output -raw configure_kubectl
 
 Run the command that prints.
 
-### 3.6 Create the Istio Gateway (required for ingress)
+### 3.6 Istio Gateway (created by Terraform)
+
+Terraform creates the **Gateway** (in `istio-system`), **DestinationRules** (circuit breaker / outlier detection), and **AuthorizationPolicies** (allow-list for query-api, audit-summary, ingestor) in `deploy/terraform/istio-resources.tf`. No manual Gateway apply is needed after `terraform apply`.
+
+If you deploy without Terraform (e.g. only Istio + Helm), create the Gateway manually:
 
 ```powershell
-@"
-apiVersion: networking.istio.io/v1beta1
-kind: Gateway
-metadata:
-  name: audit-gateway
-  namespace: istio-system
-spec:
-  selector:
-    istio: ingressgateway
-  servers:
-    - port:
-        number: 80
-        name: http
-        protocol: HTTP
-      hosts:
-        - "*"
-"@ | kubectl apply -f -
+kubectl apply -f deploy/k8s/istio/gateway.yaml
 ```
+
+(The repo Gateway uses `audit.example.com` for local; Terraform applies a Gateway with `hosts: ["*"]` for AWS.)
 
 ### 3.7 Initialize the database schema (one‑time)
 
@@ -468,9 +464,9 @@ curl.exe -H "X-API-Key: <your-key>" "http://<EXTERNAL-IP>/v1/audit/events?start=
 
 If you want a fixed DNS name, point it to the ingress load balancer and update the Istio Gateway hosts accordingly.
 
-### 3.9 STRICT mTLS
+### 3.9 STRICT mTLS, DestinationRules, AuthorizationPolicies
 
-Terraform applies **PeerAuthentication** in the `audit` namespace with `mode: STRICT`, so internal traffic (gRPC, mesh) uses mTLS. After first apply or when adding this later, restart app deployments so they get Envoy sidecars with STRICT:
+Terraform applies **PeerAuthentication** (STRICT mTLS in `audit`), **DestinationRules** (query-api and ingestor, with outlier detection and connection limits), and **AuthorizationPolicies** (allow-list for query-api, audit-summary, ingestor). After first apply or when adding these later, restart app deployments so they get Envoy sidecars with STRICT:
 
 ```powershell
 kubectl -n audit rollout restart deployment/ingestor deployment/query-api deployment/producer

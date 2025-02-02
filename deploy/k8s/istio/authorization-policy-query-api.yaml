@@ -1,0 +1,17 @@
+apiVersion: security.istio.io/v1beta1
+kind: AuthorizationPolicy
+metadata:
+  name: allow-query-api-callers
+  namespace: audit
+spec:
+  selector:
+    matchLabels:
+      app: query-api
+  action: ALLOW
+  rules:
+    - from:
+        - namespace: istio-system
+    - from:
+        - namespace: audit
+          sourceLabels:
+            app: audit-summary

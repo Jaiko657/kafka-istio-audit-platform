@@ -8,12 +8,18 @@ metadata:
 spec:
   hosts:
     - {{ .Values.istio.host | quote }}
+    - {{ include "query-api.fullname" . }}
   gateways:
     - {{ .Values.istio.gateway }}
+    - mesh
   http:
     - match:
         - uri:
             prefix: /v1/audit
+        - uri:
+            prefix: /healthz
+        - uri:
+            prefix: /metrics
         - uri:
             prefix: /swagger
         - uri:
@@ -21,6 +27,12 @@ spec:
       route:
         - destination:
             host: {{ include "query-api.fullname" . }}
+            subset: v1
             port:
               number: {{ .Values.service.httpPort }}
+          weight: 100
+      retries:
+        attempts: 3
+        perTryTimeout: 2s
+        retryOn: 5xx,gateway-error,connect-failure,refused-stream
 {{- end }}

@@ -8,7 +8,7 @@ spec:
     - "audit.example.com"
     - "audit-summary"
   gateways:
-    - audit-gateway
+    - istio-system/audit-gateway
     - mesh
   http:
     - match:
@@ -20,3 +20,7 @@ spec:
             port:
               number: 8082
           weight: 100
+      retries:
+        attempts: 3
+        perTryTimeout: 2s
+        retryOn: 5xx,gateway-error,connect-failure,refused-stream

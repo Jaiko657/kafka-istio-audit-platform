@@ -88,17 +88,18 @@ spec:
               cpu: "500m"
               memory: "256Mi"
 ---
+# Single VirtualService for query-api: ingress + mesh, canary + 90/10, with retries.
 apiVersion: networking.istio.io/v1beta1
 kind: VirtualService
 metadata:
-  name: query-api-canary
+  name: query-api
   namespace: audit
 spec:
   hosts:
     - "audit.example.com"
     - "query-api"
   gateways:
-    - audit-gateway
+    - istio-system/audit-gateway
     - mesh
   http:
     # HTTP (ingress) — canary header to v2
@@ -112,8 +113,19 @@ spec:
             subset: v2
             port:
               number: 8080
-    # HTTP (ingress) — 90/10 split
-    - route:
+    # HTTP (ingress) — /v1/audit, healthz, metrics, swagger, openapi — 90/10 split + retries
+    - match:
+        - uri:
+            prefix: /v1/audit
+        - uri:
+            prefix: /healthz
+        - uri:
+            prefix: /metrics
+        - uri:
+            prefix: /swagger
+        - uri:
+            prefix: /openapi.yaml
+      route:
         - destination:
             host: query-api
             subset: v1
@@ -126,6 +138,10 @@ spec:
             port:
               number: 8080
           weight: 10
+      retries:
+        attempts: 3
+        perTryTimeout: 2s
+        retryOn: 5xx,gateway-error,connect-failure,refused-stream
     # gRPC (mesh) — canary header to v2
     - match:
         - port: 9092
@@ -138,7 +154,7 @@ spec:
             subset: v2
             port:
               number: 9092
-    # gRPC (mesh) — 90/10 split
+    # gRPC (mesh) — 90/10 split + retries
     - match:
         - port: 9092
       route:
@@ -154,3 +170,7 @@ spec:
             port:
               number: 9092
           weight: 10
+      retries:
+        attempts: 3
+        perTryTimeout: 1s
+        retryOn: cancelled,deadline-exceeded,resource-exhausted,unavailable

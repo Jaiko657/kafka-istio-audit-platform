@@ -5,6 +5,19 @@ metadata:
   namespace: audit
 spec:
   host: query-api
+  trafficPolicy:
+    outlierDetection:
+      consecutive5xx: 5
+      consecutiveGatewayErrors: 5
+      interval: 30s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 50
+    connectionPool:
+      http:
+        h2MaxRequests: 100
+        http1MaxRequestsPerConnection: 1
+      tcp:
+        maxConnections: 100
   subsets:
     - name: v1
       labels:
@@ -20,6 +33,18 @@ metadata:
   namespace: audit
 spec:
   host: ingestor
+  trafficPolicy:
+    outlierDetection:
+      consecutive5xx: 5
+      consecutiveGatewayErrors: 5
+      interval: 30s
+      baseEjectionTime: 30s
+      maxEjectionPercent: 50
+    connectionPool:
+      tcp:
+        maxConnections: 100
+      http:
+        h2MaxRequests: 100
   subsets:
     - name: v1
       labels:
